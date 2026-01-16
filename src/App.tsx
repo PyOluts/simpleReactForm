@@ -3,9 +3,11 @@ import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-// ИСПРАВЛЕНИЕ 1: Добавлено слово 'type' для импорта
 import type { User } from '@supabase/supabase-js'; 
 import { supabase } from './supabaseClient'; 
+
+// !!! ИМПОРТИРУЕМ НАШ КОМПОНЕНТ !!!
+import { CharacterCreator } from './components/CharacterCreator';
 
 // 1. СХЕМА ВАЛИДАЦИИ
 const authSchema = z.object({
@@ -35,7 +37,6 @@ const AuthPage = () => {
     setIsSubmitting(true);
     
     try {
-      // === 1. СБРОС ПАРОЛЯ ===
       if (isReset) {
         const { error } = await supabase.auth.resetPasswordForEmail(data.email, {
           redirectTo: window.location.origin,
@@ -48,7 +49,6 @@ const AuthPage = () => {
         return;
       }
 
-      // === 2. ВХОД ===
       if (isLogin) {
         if (!data.password || data.password.length < 6) {
            alert("Введите пароль (минимум 6 символов)");
@@ -62,7 +62,6 @@ const AuthPage = () => {
         if (error) throw error;
 
       } else {
-        // === 3. РЕГИСТРАЦИЯ ===
         if (!data.password || data.password.length < 6) {
            alert("Придумайте пароль (минимум 6 символов)");
            setIsSubmitting(false);
@@ -91,8 +90,6 @@ const AuthPage = () => {
       navigate('/landing');
 
     } catch (rawError) {
-      // ИСПРАВЛЕНИЕ 2: Убрали (error: any) из заголовка catch
-      // Приводим ошибку к типу Error вручную внутри
       const error = rawError as Error;
       console.error("Ошибка:", error);
       alert(error.message || "Произошла ошибка");
@@ -113,7 +110,7 @@ const AuthPage = () => {
           {getTitle()}
         </h1>
         <p className="text-slate-500 text-center mb-6 text-xs tracking-widest uppercase">
-            Potuzno 3000 Edition
+            DND Char Manager
         </p>
         
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
@@ -165,7 +162,6 @@ const AuthPage = () => {
 
 // --- КОМПОНЕНТ ЛЕНДИНГА ---
 const LandingPage = () => {
-    // ИСПРАВЛЕНИЕ 3: Заменили <any> на <User | null> (строгий тип)
     const [user, setUser] = useState<User | null>(null);
     const navigate = useNavigate();
 
@@ -188,10 +184,16 @@ const LandingPage = () => {
             <h1 className="text-4xl md:text-6xl font-black italic tracking-tighter text-center">
                 ПРИВЕТ, <span className="text-blue-400">{user.user_metadata?.full_name || user.email?.split('@')[0]}</span>!
             </h1>
-            <p className="mt-4 text-slate-400 text-lg max-w-md text-center">
-                ID: <span className="font-mono text-slate-600 text-sm">{user.id}</span>
-            </p>
-            <button onClick={() => supabase.auth.signOut()} className="mt-12 px-8 py-3 bg-red-500/10 border border-red-500/50 text-red-400 rounded-lg hover:bg-red-500 hover:text-white font-bold transition-all uppercase tracking-widest text-sm">
+            
+            {/* ДОБАВИЛИ КНОПКУ ПЕРЕХОДА К СОЗДАНИЮ */}
+            <button 
+              onClick={() => navigate('/create')}
+              className="mt-8 px-8 py-4 bg-green-600 hover:bg-green-500 text-white rounded-xl font-bold text-xl shadow-lg shadow-green-500/30 transition-all"
+            >
+              + Создать Персонажа
+            </button>
+
+            <button onClick={() => supabase.auth.signOut()} className="mt-8 px-6 py-2 bg-red-500/10 border border-red-500/50 text-red-400 rounded-lg hover:bg-red-500 hover:text-white font-bold transition-all uppercase tracking-widest text-xs">
                 Выйти
             </button>
         </div>
@@ -204,7 +206,9 @@ export default function App() {
       <Routes>
         <Route path="/" element={<AuthPage />} />
         <Route path="/landing" element={<LandingPage />} />
+        {/* !!! ДОБАВИЛИ МАРШРУТ !!! */}
+        <Route path="/create" element={<CharacterCreator />} />
       </Routes>
     </BrowserRouter>
   );
-}
+} 
