@@ -1,0 +1,333 @@
+import { useEffect } from 'react';
+import { useForm, useWatch, FormProvider } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
+
+// Импортируем скачанные JSON
+import classesRaw from '../data/5e-SRD-Classes.json';
+import racesRaw from '../data/5e-SRD-Races.json';
+import backgroundsRaw from '../data/backgrounds.json';
+
+// === APP TYPES ===
+type CharacterFormValues = {
+  name: string;
+  raceIndex: string;
+  classIndex: string;
+
+  backgroundIndex: string;
+  background: {
+    skillProficiencies: string[];
+    languages: string[];
+    toolProficiencies: string[];
+    equipmentText: string;
+  };
+
+  stats: {
+    hit_die: number;
+    speed: number;
+    saving_throws: string[];
+  };
+};
+
+type DndClass = {
+  index: string;
+  name: string;
+  hit_die: number;
+  saving_throws: { name: string }[];
+};
+
+type DndRace = {
+  index: string;
+  name: string;
+  speed: number;
+  alignment: string;
+};
+
+// === SRD TYPES ===
+type SRDReference = {
+  index: string;
+  name: string;
+  url?: string;
+};
+
+type SRDStartingEquipment = {
+  quantity: number;
+  equipment: SRDReference;
+};
+
+type SRDBackground = {
+  index: string;
+  name: string;
+  starting_proficiencies?: SRDReference[];
+  starting_equipment?: SRDStartingEquipment[];
+};
+
+// === Typed datasets (NO any) ===
+const classes: DndClass[] = classesRaw as DndClass[];
+const races: DndRace[] = racesRaw as DndRace[];
+const backgrounds: SRDBackground[] = backgroundsRaw as SRDBackground[];
+
+export const CharacterCreator = () => {
+  const { t } = useTranslation();
+
+  const methods = useForm<CharacterFormValues>({
+    defaultValues: {
+      name: '',
+      raceIndex: '',
+      classIndex: '',
+
+      backgroundIndex: '',
+      background: {
+        skillProficiencies: [],
+        languages: [],
+        toolProficiencies: [],
+        equipmentText: '',
+      },
+
+      stats: {
+        hit_die: 0,
+        speed: 0,
+        saving_throws: [],
+      },
+    },
+  });
+
+  const { register, control, setValue, handleSubmit } = methods;
+
+  // === WATCH ===
+  const selectedRaceIndex = useWatch({ control, name: 'raceIndex' });
+  const selectedClassIndex = useWatch({ control, name: 'classIndex' });
+  const selectedBackgroundIndex = useWatch({ control, name: 'backgroundIndex' });
+
+  // 1) Class -> hit_die + saving throws
+  useEffect(() => {
+    if (!selectedClassIndex) {
+      setValue('stats.hit_die', 0);
+      setValue('stats.saving_throws', []);
+      return;
+    }
+
+    const foundClass = classes.find((c) => c.index === selectedClassIndex);
+    if (!foundClass) return;
+
+    setValue('stats.hit_die', foundClass.hit_die);
+    setValue(
+      'stats.saving_throws',
+      foundClass.saving_throws.map((s) => s.name)
+    );
+  }, [selectedClassIndex, setValue]);
+
+  // 2) Race -> speed
+  useEffect(() => {
+    if (!selectedRaceIndex) {
+      setValue('stats.speed', 0);
+      return;
+    }
+
+    const foundRace = races.find((r) => r.index === selectedRaceIndex);
+    if (!foundRace) return;
+
+    setValue('stats.speed', foundRace.speed);
+  }, [selectedRaceIndex, setValue]);
+
+  // 3) Background -> skills/tools/equipment
+  useEffect(() => {
+    if (!selectedBackgroundIndex) {
+      setValue('background.skillProficiencies', []);
+      setValue('background.toolProficiencies', []);
+      setValue('background.languages', []);
+      setValue('background.equipmentText', '');
+      return;
+    }
+
+    const bg = backgrounds.find((b) => b.index === selectedBackgroundIndex);
+    if (!bg) return;
+
+    const profNames = (bg.starting_proficiencies ?? []).map((p) => p.name);
+
+    const skillProficiencies = profNames
+      .filter((n) => n.startsWith('Skill: '))
+      .map((n) => n.replace('Skill: ', ''));
+
+    // Всё, что НЕ Skill: — считаем tool/other prof
+    const toolProficiencies = profNames.filter((n) => !n.startsWith('Skill: '));
+
+    const equipmentText = (bg.starting_equipment ?? [])
+      .map((e) => `${e.quantity}× ${e.equipment.name}`)
+      .join(', ');
+
+    setValue('background.skillProficiencies', skillProficiencies);
+    setValue('background.toolProficiencies', toolProficiencies);
+    setValue('background.languages', []); // позже можно добавить languages из proficiencies.json
+    setValue('background.equipmentText', equipmentText);
+  }, [selectedBackgroundIndex, setValue]);
+
+  // === EXPORT JSON ===
+  const onSubmit = (data: CharacterFormValues) => {
+    const exportData = {
+      name: data.name || 'Unnamed Hero',
+      race: races.find((r) => r.index === data.raceIndex)?.name ?? 'Unknown',
+      class: classes.find((c) => c.index === data.classIndex)?.name ?? 'Unknown',
+      background:
+        backgrounds.find((b) => b.index === data.backgroundIndex)?.name ?? 'Unknown',
+
+      stats: data.stats,
+      background_details: data.background,
+
+      meta: {
+        system: 'D&D 5e',
+        created_at: new Date().toISOString(),
+      },
+    };
+
+    const jsonString = JSON.stringify(exportData, null, 2);
+    const blob = new Blob([jsonString], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement('a');
+    link.href = url;
+    const safeName = exportData.name.replace(/\s+/g, '_');
+    link.download = `${safeName}_character.json`;
+
+    document.body.appendChild(link);
+    link.click();
+
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  // previews
+  const bgSkills = useWatch({ control, name: 'background.skillProficiencies' });
+  const bgTools = useWatch({ control, name: 'background.toolProficiencies' });
+  const bgEq = useWatch({ control, name: 'background.equipmentText' });
+
+  return (
+    <div className="min-h-screen bg-slate-900 text-white flex justify-center p-6">
+      <FormProvider {...methods}>
+        <form onSubmit={handleSubmit(onSubmit)} className="w-full max-w-2xl space-y-6">
+          <h1 className="text-3xl font-bold text-center text-blue-400 mb-8">
+            {t('app_title')}
+          </h1>
+
+          {/* NAME */}
+          <div className="bg-slate-800 p-4 rounded-xl border border-slate-700">
+            <label className="block text-xs font-bold text-slate-400 uppercase mb-2">
+              Character Name
+            </label>
+            <input
+              {...register('name')}
+              placeholder="Aragorn, son of Arathorn"
+              className="w-full bg-slate-900 border border-slate-600 rounded p-3 text-lg focus:border-blue-500 outline-none"
+            />
+          </div>
+
+          {/* SELECTS */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Race */}
+            <div className="bg-slate-800 p-4 rounded-xl border border-slate-700">
+              <label className="block text-xs font-bold text-slate-400 uppercase mb-2">
+                Race
+              </label>
+              <select
+                {...register('raceIndex')}
+                className="w-full bg-slate-900 border border-slate-600 rounded p-2"
+              >
+                <option value="">- Select -</option>
+                {races.map((r) => (
+                  <option key={r.index} value={r.index}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Background */}
+            <div className="bg-slate-800 p-4 rounded-xl border border-slate-700">
+              <label className="block text-xs font-bold text-slate-400 uppercase mb-2">
+                Background
+              </label>
+              <select
+                {...register('backgroundIndex')}
+                className="w-full bg-slate-900 border border-slate-600 rounded p-2"
+              >
+                <option value="">- Select -</option>
+                {backgrounds.map((b) => (
+                  <option key={b.index} value={b.index}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Class */}
+            <div className="bg-slate-800 p-4 rounded-xl border border-slate-700">
+              <label className="block text-xs font-bold text-slate-400 uppercase mb-2">
+                Class
+              </label>
+              <select
+                {...register('classIndex')}
+                className="w-full bg-slate-900 border border-slate-600 rounded p-2"
+              >
+                <option value="">- Select -</option>
+                {classes.map((c) => (
+                  <option key={c.index} value={c.index}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* STATS PREVIEW */}
+          <div className="bg-slate-800/50 p-6 rounded-xl border border-dashed border-slate-600">
+            <h3 className="text-xl font-bold mb-4 text-slate-300">Auto-Filled Stats</h3>
+            <div className="grid grid-cols-3 gap-4 text-center">
+              <div className="bg-slate-900 p-3 rounded border border-slate-700">
+                <div className="text-xs text-slate-500 uppercase">Hit Die</div>
+                <div className="text-2xl font-mono text-green-400">
+                  d{useWatch({ control, name: 'stats.hit_die' }) || '?'}
+                </div>
+              </div>
+
+              <div className="bg-slate-900 p-3 rounded border border-slate-700">
+                <div className="text-xs text-slate-500 uppercase">Speed</div>
+                <div className="text-2xl font-mono text-blue-400">
+                  {useWatch({ control, name: 'stats.speed' }) || '?'} ft.
+                </div>
+              </div>
+
+              <div className="bg-slate-900 p-3 rounded border border-slate-700">
+                <div className="text-xs text-slate-500 uppercase">Saves</div>
+                <div className="text-lg font-mono text-purple-400">
+                  {useWatch({ control, name: 'stats.saving_throws' })?.join(', ') || '-'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* BACKGROUND PREVIEW */}
+          <div className="bg-slate-800/50 p-6 rounded-xl border border-dashed border-slate-600">
+            <h3 className="text-xl font-bold mb-4 text-slate-300">Background</h3>
+            <div className="space-y-2 text-sm text-slate-200">
+              <div>
+                <span className="text-slate-500">Skills:</span> {bgSkills?.join(', ') || '-'}
+              </div>
+              <div>
+                <span className="text-slate-500">Tools:</span> {bgTools?.join(', ') || '-'}
+              </div>
+              <div>
+                <span className="text-slate-500">Equipment:</span> {bgEq || '-'}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className="w-full bg-gradient-to-r from-green-600 to-emerald-600 py-4 rounded-xl font-bold text-lg hover:from-green-500 hover:to-emerald-500 shadow-lg shadow-green-900/20 transition-all transform active:scale-95"
+          >
+            Download JSON 📥
+          </button>
+        </form>
+      </FormProvider>
+    </div>
+  );
+};

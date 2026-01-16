@@ -6,8 +6,9 @@ import * as z from 'zod';
 import type { User } from '@supabase/supabase-js'; 
 import { supabase } from './supabaseClient'; 
 
-// !!! ИМПОРТИРУЕМ НАШ КОМПОНЕНТ !!!
-import { CharacterCreator } from './components/CharacterCreator';
+import { CharacterCreator } from './systems/dnd5e/creator/CharacterCreator';
+import { CreateHome } from './app/routes/CreateHome';
+import { MorkBorgPlaceholder } from './systems/morkborg/MorkBorgPlaceholder';
 
 // 1. СХЕМА ВАЛИДАЦИИ
 const authSchema = z.object({
@@ -207,7 +208,10 @@ export default function App() {
         <Route path="/" element={<AuthPage />} />
         <Route path="/landing" element={<LandingPage />} />
         {/* !!! ДОБАВИЛИ МАРШРУТ !!! */}
-        <Route path="/create" element={<CharacterCreator />} />
+        <Route path="/create" element={<CreateHome />} />
+<Route path="/create/dnd5e" element={<CharacterCreator />} />
+<Route path="/create/morkborg" element={<MorkBorgPlaceholder />} />
+
       </Routes>
     </BrowserRouter>
   );
